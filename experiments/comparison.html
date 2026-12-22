@@ -1,0 +1,382 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>赤巾 · 动作对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#151d21;color:#efe9dc;font:15px system-ui,sans-serif;min-height:100svh;display:grid;place-items:center}main{width:min(1120px,100%);padding:16px}header,nav,section,footer,.bar{display:flex;align-items:center;gap:10px}header,.bar{justify-content:space-between}header{margin-bottom:14px}h1{font:600 24px serif;letter-spacing:.09em;margin:0}button{color:inherit;cursor:pointer;border-radius:8px;border:1px solid #ffffff25;background:#ffffff06;padding:9px 16px;min-height:42px;font:inherit;touch-action:manipulation}button[aria-pressed=true]{background:#983a2c;border-color:#c95944}figure{margin:0;flex:1;position:relative;overflow:hidden;border-radius:10px;background:#233034}canvas{width:100%;display:block}figcaption{position:absolute;left:12px;top:10px;color:#1e3034;font-weight:700;letter-spacing:.04em}figcaption span{color:#992f23;margin-right:7px}output{position:absolute;right:14px;bottom:8px;color:#efe9dd;font:13px monospace}.bar{padding:14px 0}input{width:100%;accent-color:#dc7052;flex:1}time{font:13px monospace;color:#c7c5b8}p,summary{color:#c6c6b9;font-size:14px;line-height:1.65}summary{cursor:pointer}a{color:#f2b099}pre{white-space:pre-wrap;color:#a7b0ae;font:12px monospace}footer{justify-content:center}button:active{transform:translateY(1px)}
+@media(max-width:680px) and (orientation:portrait){main{max-width:490px;padding:10px}section{flex-direction:column;gap:7px}figure{width:100%}h1{font-size:18px}header{margin-bottom:8px}figcaption,output{font-size:12px}button{padding:6px 13px;font-size:14px}footer{gap:4px}footer button{flex:1;padding:6px 0;font-size:13px}#match{flex:1.4}.bar{padding:8px 0}p{font-size:13px;margin:9px 0}}
+@media(max-height:510px) and (orientation:landscape){main{padding:6px;width:min(100%,212svh)}header{margin-bottom:6px}h1{font-size:18px}button{min-height:32px;padding:4px 14px}.bar{padding:6px 0}p{margin:6px 0}}
+</style><main>
+<header><h1>赤巾 · 动作对照</h1><nav><button id="runBtn">奔跑</button><button id="cutBtn">挥剑</button></nav></header>
+<section>
+<figure><canvas id="a" width="900" height="540"></canvas><figcaption><span>A</span>第三版</figcaption><output id="ta"></output></figure>
+<figure><canvas id="b" width="900" height="540"></canvas><figcaption><span>B</span>Vex 适配</figcaption><output id="tb"></output></figure>
+</section>
+<div class="bar"><input type="range" min="0" max="1800" value="0" aria-label="时间轴" id="seek"><time id="clock"></time></div>
+<footer><button id="play">暂停</button><button id="slow">慢放</button><button id="prevBtn">上一帧</button><button id="nextBtn">下一帧</button><button id="rig">骨架</button><button id="match">同步步频</button></footer>
+<p id="hint"></p>
+<details><summary>动作来源与许可</summary>
+<p>B 将 <a href="https://github.com/uilianks/vex/blob/main/showcase/rigged.vx.js">uilianks/vex 的侧视骨骼示例</a>适配到赤巾剑客。只取跑步的腿部角度、节拍和挥剑的关键时间，重新计算脚底接触与重心。造型、反手握剑和剑尖轨迹沿用第三版。此页用于比较动作，不包含战斗判定。</p>
+<pre>MIT License
+Copyright (c) 2026 uilianks
+Copyright (c) 2026 crsolver (portions adapted from claude-pxl)
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</pre></details>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+let canvas,c;
+const {sin,cos,PI,hypot,atan2,sqrt,abs,min,max}=Math,TAU=PI*2;
+const clamp=(v,a=0,b=1)=>max(a,min(b,v)),mix=(a,b,t)=>a+(b-a)*t,sm=t=>(t=clamp(t),t*t*(3-2*t)),mod=(x,n)=>(x%n+n)%n;
+const polar=(p,l,a)=>[p[0]+cos(a)*l,p[1]+sin(a)*l], blend=(p,q,v)=>[mix(p[0],q[0],v),mix(p[1],q[1],v)],add=(p,x,y)=>[p[0]+x,p[1]+y];
+function poly(col,...pts){c.beginPath();for(let p of pts)c.lineTo(...p);c.closePath();c.fillStyle=col;c.fill()}
+function line(col,w,...pts){c.beginPath();for(let p of pts)c.lineTo(...p);c.strokeStyle=col;c.lineWidth=w;c.stroke()}
+function oval(col,x,y,w,h=w,a=0){c.beginPath();c.ellipse(x,y,w,h,a,0,TAU);c.fillStyle=col;c.fill()}
+function rect(col,x,y,w,h){c.fillStyle=col;c.fillRect(x,y,w,h)}
+function grad(y,Y,...colors){let g=c.createLinearGradient(0,y,0,Y);colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g}
+function at(p,ang,fn){c.save();c.translate(...p);c.rotate(ang);fn();c.restore()}
+function seed(n){return mod(sin(n*317.13+75.1)*43758.54,1)}
+let W=960,H=540,ground=425,cam=0;
+function peak(x,n){return sin(x*.009+n)*.42+sin(x*.019+n*9)*.24+sin(x*.038)*.11+sin(x*.075+n*18)*.066+sin(x*.217)*.026+sin(x*.93)*.01}
+function ridge(n,y,amp,offset,color,mist){
+ const dx=cam*offset;c.beginPath();c.moveTo(-4,437);
+ for(let x=-4;x<W+6;x+=3)c.lineTo(x,y+amp*peak(x+dx,n));
+ c.lineTo(W+5,437);c.fillStyle=grad(y-amp*.68,y+amp*.95,color,mist);c.fill()
+}
+let time,x,vx,face,y,vy,pace,run,land,cut,air,lag,scarf,dust,queued,prev,auto=true,rig=false,paused=false,slow=false,controls={};
+const speed=308,step=1/120;
+function reset(){
+ time=x=vx=y=vy=pace=run=land=cam=lag=queued=0;face=1;cut=1;air=false;prev=-1;dust=[];scarf=[];
+}
+// 椭圆以脚下为基准。挥剑、剑光和骨架轨迹共用这条曲线，左右朝向共享同一套坐标。
+const slash={start:.12,end:.29,cx:31,cy:-107,rx:149,ry:102,from:-1.74,to:.965};
+const blade=91;
+function arc(u,inset=0){
+ let a=mix(slash.from,slash.to,clamp(u));
+ return [slash.cx+(slash.rx-inset)*cos(a),slash.cy+(slash.ry-inset)*sin(a)]
+}
+function sweep(t){let u=clamp((t-slash.start)/(slash.end-slash.start));return .64*u+.36*sm(u)}
+function joint(p,q,len,side,flex=1){
+ let u=q[0]-p[0],v=q[1]-p[1],d=max(.001,hypot(u,v)),h=side*flex*sqrt(max(0,len*len-d*d/4));
+ return [(p[0]+q[0])/2-v*h/d,(p[1]+q[1])/2+u*h/d]
+}
+// 后蹬末端与躯干共线。脚尖完成推地后留一小段腾空伸展，再折膝换腿。
+const drive=.37,cycle=248,tilt=.965,toeAngle=Math.atan2(16,9);
+const topHeight=78*cos(tilt)+hypot(16,9);
+function runLean(q){return tilt-.017*(1-cos(2*TAU*(q-drive)))}
+function runHeight(q){
+ let w=mod(q-drive,.5);
+ if(w<.105)return topHeight+3.8*sm(w/.105);
+ if(w<.316)return mix(topHeight+3.8,62,sm((w-.105)/.211));
+ return mix(62,topHeight,sm((w-.316)/.184))
+}
+function stride(f){
+ const H=runHeight(f),angle=runLean(f);
+ const toeX=-78*sin(tilt)+cycle*drive;
+ const plantX=toeX-16;
+ if(f<=drive){
+   let a=toeAngle*sm((f-.247)/(drive-.247)),toe=toeX-cycle*f;
+   let z=[toe-16*cos(a)+9*sin(a),-16*sin(a)-9*cos(a)];
+   
+   let extension=sm((f-.313)/(drive-.313));
+   // 两段腿等长，通过膝关节自然展开，收住最后几帧的速度。
+   if(extension>0){
+     let end=[-sqrt(max(0,78*78-(H+z[1])**2)),z[1]];
+     z=blend(z,end,extension);
+   }
+   return [joint([0,-H],z,39,-1),z,a]
+ }
+ if(f<=.503){
+   let hip=[0,-H],ankle=add(hip,-78*sin(angle),78*cos(angle));
+   return [blend(hip,ankle,.5),ankle,toeAngle+.24*sm((f-drive)/.133)]
+ }
+ // 大腿和小腿的角度分别控制收腿、抬膝、落脚。角度以重力方向为零。
+ let touchdown=joint([0,-runHeight(0)],[plantX,-9],39,-1);
+ let k0=atan2(touchdown[0],touchdown[1]+runHeight(0)),s0=atan2(plantX-touchdown[0],-9-touchdown[1]);
+ let keys=[[.503,-runLean(.503),-runLean(.503),toeAngle+.24],
+ [.58,-.46,-1.36,1.5],[.67,.52,-1.39,1.37],[.765,1.48,-.98,1.11],
+ [.847,2.079,-.50,.7],[.886,2.085,-.25,.48],[.945,1.47,-.09,.09],[1,k0,s0,0]];
+ let i=1;while(f>keys[i][0])i++;
+ let p=keys[i-1],q=keys[i],a=keys[max(0,i-2)],b=keys[min(keys.length-1,i+1)];
+ let dt=q[0]-p[0],v=(f-p[0])/dt;
+ function interp(j){
+   let m=i===1?0:(q[j]-a[j])/(q[0]-a[0]),n=i===keys.length-1?0:(b[j]-p[j])/(b[0]-p[0]);
+   return mix(p[j],q[j],sm(v))+dt*v*(1-v)*((1-v)*m-v*n)
+ }
+ let thigh=interp(1),shin=interp(2),k=[39*sin(thigh),-H+39*cos(thigh)],z=add(k,39*sin(shin),39*cos(shin));
+ return [k,z,interp(3)]
+}
+// 先确定剑尖，再从剑身长度和肩膀位置反求手腕。上挑时手腕领先，落剑时腕部回收。
+function swordPose(s,u){
+ let tip=arc(u),dx=tip[0]-s[0],dy=tip[1]-s[1],dist=hypot(dx,dy);
+ let reach=clamp(max(36+17*sin(u*PI),dist-blade),34,54);
+ let offset=Math.acos(clamp((dist*dist+blade*blade-reach*reach)/(2*dist*blade),-1,1));
+ // 过最前端以后顺势送剑，避免肘部回拉造成第二次前刺。
+ let angle=atan2(dy,dx)-offset*(1-sm((u-.48)/.52)*.7);
+ return {wrist:polar(tip,-blade,angle),angle,tip}
+}
+function pose(){
+ let swing=sweep(cut),weight=sm(cut/.12)*(1-sm((cut-.33)/.22)),r=run*(1-weight);
+ let flight=air?1:0,breath=sin(time*3.1),dip=sin(PI*land/.19),strideCycle=pace%1;
+ let wind=sm(cut/.075)*(1-sm((cut-.075)/.056));
+ let lunge=sm((cut-.099)/.108)*(1-sm((cut-.33)/.215));
+ let bob=cos(2*TAU*(pace-drive)),sprint=air?0:r;
+ let airborne=air?sm(-y/46):0,carry=r*(1-airborne);
+ let dynamic=clamp(weight+r+flight+dip+wind);
+ let hip=[lunge*14-wind*5,-86.8+24*lunge+7*wind+dip*13+r*(air?14.75+4.5*cos((pace-.145)*2*TAU):86.8-runHeight(pace))];
+ let lean=.81*lunge-.175*wind+r*(air?.834-.048*cos((pace-.145)*2*TAU):runLean(pace))+dip*.21+flight*.13*(1-weight);
+ let neck=add(hip,46*sin(lean),-46*cos(lean)+breath*1.24*(1-dynamic));
+ let shoulder=add(neck,-6+4*lunge,9-1.8*carry),other=add(neck,7-17*carry,10-11*carry);
+ function leg(d){
+ let base=add(hip,6*d*(1-sprint),0),phase=mod(strideCycle+(d===1?0:.5),1);
+ let [k,foot,a]=stride(phase);
+ let z=blend([d*(11.58+lunge*25),-9],foot,sprint),ang=a*sprint;
+ if(air){let f=clamp((vy+630)/1260);
+ z=d===1?[26+6*sin(f*PI),-14-38*sin(f*PI+.19)]:[-26-17*sin(f*PI),-15-24*sin(f*PI)];
+ ang=d===1?.2+sin(f*PI)*.45:.36+.7*sin(f*PI)}
+ z[1]=min(z[1],-max(9*cos(ang)+16*sin(ang),9*cos(ang)-6*sin(ang)));
+ let knee=joint(base,z,39,-1,dynamic);
+ if(sprint>0)knee=blend(knee,add(k,0,hip[1]+runHeight(pace)),sm(sprint));
+ return [base,knee,z,ang]}
+ // 放松站姿时，手腕位于肩下，呼吸只带动上身和手臂。
+ // 短促前冲时两臂保持伸直，剑从小指侧向身后延伸。
+ let near=add(shoulder,-4,53.85),far=add(other,10,51.02),angle=2.60;
+ near=blend(near,polar(shoulder,54,-.227+.012*bob),carry);
+ far=blend(far,polar(other,52,PI-.132-.012*bob),carry);
+ angle=mix(angle,PI-.36+.013*bob,carry);
+ if(air){
+   let t=(1-weight)*(1-run+run*airborne);
+   near=blend(near,add(shoulder,-39,21),t);far=blend(far,add(other,40,7),t);angle=mix(angle,2.95,t)
+ }
+ near=blend(near,add(shoulder,-31,15),wind);
+ angle=mix(angle,3.78,wind);
+ far=blend(far,add(other,35,21),wind);
+ far=blend(far,add(other,mix(33,-49,lunge),mix(20,4,lunge)),weight);
+ if(cut<.55){
+   let target=swordPose(shoulder,swing);
+   if(cut<=slash.end){
+    let f=sm((cut-.073)/(.12-.073));
+    near=blend(near,target.wrist,f);angle=mix(angle,target.angle+TAU,f)
+   }else{
+    let hold=sm((cut-.29)/.086),settle=sm((cut-.376)/.174);
+    let held=blend(target.wrist,add(shoulder,13,25),hold);
+    near=blend(held,near,settle);near[1]-=23*Math.pow(sin(PI*settle),2);
+    angle=mix(mix(target.angle,.61,hold),angle,settle)
+   }
+ }
+ let arm=[shoulder,joint(shoulder,near,27,1,dynamic*(1-sprint)),near];
+ let off=[other,joint(other,far,26,1,dynamic*(1-sprint)),far];
+ let length=blade;
+ if(sin(angle)>0)length=min(blade,(-near[1]-2-y)/sin(angle));
+ return {hip,neck,lean,r,sprint,carry,front:leg(1),back:leg(-1),arm,other:off,angle,lunge,length,tip:polar(near,length,angle)}
+}
+function drawScarf(){
+ let raw=scarf.map(s=>[(s[0]-x)*face,s[1]-y]);
+ // 平滑柔性布条，避免骤停和折返时尾端打结。
+ let p=[raw[0]];
+ for(let i=1;i<raw.length;i++){
+ let a=raw[i-1],b=raw[i],d=raw[min(raw.length-1,i+1)];
+ let q=blend(b,blend(a,d,.5),.55);q[0]=min(q[0],p[i-1][0]-2.4);
+ q[1]=mix(q[1],raw[0][1]+i*.12+sin(time*6-i*.35)*6,run*(air?.38:.09)*i/23);
+ q[1]-=run*(1-sm(-y/50))*sm((i-1)/9)*(13+2*sin(time*7-i*.2));
+ p.push(q)}
+ for(let j of [-1,1]){
+ let upper=[],lower=[];
+ for(let i=0;i<p.length-(j>0?2:0);i++){
+ let f=i/23,t=sm((f-.44)/.56),b=add(p[i],0,j*t*(10+sin(time*5-f*6)*3));
+ let width=(5.8-2*f)*(1-.42*t)*(i===23||j===1&&i===21?.04:1);
+ let a=p[max(0,i-1)],d=p[min(p.length-1,i+1)],ang=atan2(d[1]-a[1],d[0]-a[0])+PI/2;
+ upper.push(polar(b,width,ang));lower.push(polar(b,-width,ang))}
+ poly(j===1?'#902619':'#bf3927',...upper,...lower.reverse());
+ }
+}
+function segment(p,q,a,b,col){
+ let t=atan2(q[1]-p[1],q[0]-p[0])+PI/2;
+ poly(col,polar(p,a,t),polar(q,b,t),polar(q,-b,t),polar(p,-a,t));oval(col,...q,b)
+}
+function leg([h,k,f,a],front){
+ segment(h,k,12,10,front?'#24262c':'#1f2027');
+ segment(k,f,7.2,4.5,front?'#726d65':'#514f4c');
+ segment(k,blend(k,f,.28),10,8,front?'#24232a':'#1c1d24');
+ at(f,a,()=>{poly('#191a20',[-5,-6],[5,-6],[6,1],[16,6],[16,9],[-6,9],[-6,3]);poly('#333037',[4,0],[14,6],[6,5])})
+}
+function arm([s,e,w],near){
+ let ink=near?'#2a3035':'#1a2026',a=atan2(e[1]-s[1],e[0]-s[0]);
+ segment(e,w,6,4,near?'#827b71':'#655e55');
+ segment(blend(e,w,.73),w,4.7,4.2,'#343137');
+ let tip=blend(e,w,.24),d=polar(tip,13,a+PI/2),f=polar(tip,-13,a+PI/2);
+ poly(ink,polar(s,9,a+PI/2),add(d,0,5),add(e,0,10),f,polar(s,-9,a+PI/2));
+ segment(s,e,10,10,ink);
+ poly(near?'#22272c':'#191d24',add(s,-6,0),add(e,0,9),add(d,0,5),add(s,0,6))
+}
+function fist(p,a){
+ at(p,a,()=>poly('#dc9c67',[-5,-3],[1,-5],[6,-2],[5,4],[0,6],[-5,3]))
+}
+function robe(P){
+ const {hip:h,neck:n,front,back,lunge}=P,k=clamp(lag+.26*lunge+.22*(air?1:0)),tail=sin(time*6.2)*4;
+ let b=add(h,-26-k*76,50-k*46+tail),d=add(h,-10-52*k,58-k*31-tail*.45);
+ let fk=front[1],bk=back[1],forward=fk[0]>bk[0]?fk:bk;
+ let edge=blend(add(forward,12-5*k,13),add(h,19,9),P.sprint),m=add(h,9-26*k,55-k*19-25*P.sprint);
+ b[1]-=5*P.sprint;d[1]-=21*P.sprint;
+ let top=add(n,-10,3),waist=add(h,-14,-4),chest=add(n,13,8);
+ poly('#1a1f26',top,waist,add(b,12,-6),add(b,-6,5),add(b,24,3),d,add(m,2,-3),edge,add(h,14,-2),chest);
+ poly('#242b31',top,waist,add(b,14,-6),b,add(b,28,0),d,add(h,9,0),chest);
+ poly('#30373c',top,add(n,-16,12),add(h,-14,-12),add(n,10,9));
+ poly('#1e242a',chest,add(h,15,4),edge,add(m,14,-8),m,add(h,-4,5));
+ poly('#30363a',waist,add(b,14,-9),b,add(b,22,-3),add(h,1,-3));
+ poly('#151c23',add(h,9,-3),d,add(m,3,-4),add(h,13,3));
+ poly('#30373a',add(h,13,-1),add(edge,-12,-14),edge);
+ poly('#191e25',add(n,11,3),add(n,3,5),add(h,-11,-11))
+}
+function head({neck:n,lean}){
+ at(n,lean*.32+.022*sin(time*3),()=>{
+ poly('#19191c',[-10,-17],[9,-17],[6,0],[-6,0],[-12,-6],[-8,-6],[-14,-11]);
+ poly('#df9f6b',[-3,-15],[13,-15],[15,-9],[17,-7],[14,-6],[12,-1],[4,0],[-2,-5]);
+ poly('#191b20',[-27,-24],[-3,-39],[30,-15],[25,-14],[24,-17],[22,-14],[-18,-19]);
+ poly('#29292c',[-27,-24],[-3,-39],[3,-22],[22,-16],[-8,-19]);
+ poly('#222227',[-3,-39],[30,-15],[4,-21]);
+ poly('#862419',[-13,-3],[-9,-8],[9,-4],[15,0],[10,11],[-11,5],[-16,1]);
+ poly('#bc3825',[-12,-7],[4,-4],[15,0],[13,4],[-9,0],[-15,-2]);
+ poly('#a42c1b',[-10,0],[12,5],[8,11],[-13,5])})
+}
+function weapon(P){
+ let hand=P.arm[2];
+ at(hand,P.angle,()=>{
+ poly('#393034',[-16,-2],[7,-2],[7,2],[-16,2]);rect('#b78c55',-16,-2.5,3,5);
+ let L=P.length;
+ poly('#2d393e',[6,-2.8],[L-12,-1.6],[L,0],[L-12,1.6],[6,2.8]);
+ poly('#f1eee0',[8,-1.8],[L-13,-1.1],[L-1,0],[8,.7]);
+ poly('#8b9d9e',[9,.4],[L-4,0],[L-13,1.2],[8,2.1]);
+ oval('#956537',7,0,2.3,8);oval('#d2a465',8,0,1.2,7)
+ });
+ if(P.carry>.62){
+   at(hand,P.angle,()=>{poly('#ca8858',[-5,-3],[2,-5],[5,-4],[5,4],[-1,6],[-5,3]);
+     poly('#f3b679',[-5,-3],[-2,-5],[3,-3],[3,-1],[-2,0]);line('#984e30',1,[-3,2],[2,3])})
+ }else fist(hand,P.angle)
+}
+function swoosh(P){
+ if(cut<slash.start||cut>.40)return;
+ const end=sweep(cut),start=sm((cut-.283)/.117),fade=1-sm((cut-.304)/.096);
+ if(end<=start)return;
+ let outer=[],inner=[],lip=[];
+ for(let i=0;i<=48;i++){
+ let f=i/48,u=mix(start,end,f),w=16*Math.pow(sin(PI*f),.77)*sm(end*2.4)*fade;
+ outer.push(arc(u));inner.push(arc(u,w));lip.push(arc(u,w*.26))
+ }
+ c.save();c.globalAlpha=fade;
+ poly('#fff5d79c',...outer,...inner.reverse());poly('#fffef3eb',...outer,...lip.reverse());
+ line('#fffdf0',1.55,...outer);c.restore()
+}
+function bones(P){
+ c.save();c.lineCap='round';let chain=(...q)=>{line('#132934',4,...q);line('#70e8e5',1.9,...q);for(let b of q){oval('#183e49',...b,3.6);oval('#ffdb82',...b,2.45)}};
+ if(cut>=.09&&cut<.42){for(let i=0;i<=40;i++)oval('#0e7986',...arc(i/40),1.7);oval('#ab3020',...P.tip,4)}
+ chain(P.hip,P.neck,add(P.neck,0,-16));
+ for(let k of [P.back,P.front,P.other,P.arm])chain(...k.slice(0,3));
+ line('#0b696d',1.3,...scarf.map(b=>[(b[0]-x)*face,b[1]-y]));for(let p of scarf)oval('#ffe9a3',(p[0]-x)*face,p[1]-y,1.6);
+ c.restore()
+}
+// Adapted motion timing and joint curves from uilianks/vex, showcase/rigged.vx.js. License above.
+const RAD=PI/180;
+const sample=(f,points)=>{
+ let i=1;while(i<points.length-1&&points[i][0]<f)i++;
+ const [a,m]=points[i-1],[b,n]=points[i];
+ return mix(m,n,clamp((f-a)/(b-a)))
+};
+function retarget(p,seconds){
+ const frame=mod(seconds*14,8);
+ function lower(phase){
+  let f=mod(phase,8);
+  const a=RAD*sample(f,[[0,50],[4,-38],[8,50]]);
+  const b=a-RAD*sample(f,[[0,20],[3,10],[5,85],[8,20]]);
+  let k=[39*sin(a),39*cos(a)],z=add(k,39*sin(b),39*cos(b));
+  let roll=clamp(-b*.77,0,1.35),bottom=z[1]+16*sin(roll)+9*cos(roll);
+  return {k,z,roll,bottom}
+ }
+ const n=lower(frame),b=lower(frame+4);
+ let lift=7*Math.pow(sin(PI*frame/4),2);
+ let H=max(n.bottom,b.bottom,76+lift);
+ let delta=-H-p.hip[1];
+ for(let key of ['hip','neck'])p[key]=add(p[key],0,delta);
+ for(let key of ['arm','other'])p[key]=p[key].map(pt=>add(pt,0,delta));
+ p.tip=add(p.tip,0,delta);
+ function fit(l){
+   const z=add(l.z,0,-H),k=add(l.k,0,-H);
+   return [p.hip,k,z,l.roll]
+ }
+ p.front=fit(n);p.back=fit(b);return p
+}
+// 让 Vex 的蓄力、出剑、落剑和回正时刻驱动第三版的同一条椭圆。
+function attackTime(t){
+ const f=t*16;
+ if(f<=3)return .12*sm(f/3);
+ if(f<=5)return .12+.105*Math.pow((f-3)/2,1.65);
+ if(f<=7)return .225+.065*(1-Math.pow(1-(f-5)/2,1.65));
+ return mix(.29,.55,clamp((f-7)/3))
+}
+let matched=false;
+const period=()=>action?1050:matched?4*248000/308:22*248000/308;
+function one(B,ms,action){
+ canvas=el(B?'b':'a');c=canvas.getContext('2d');
+ c.setTransform(2,0,0,2,0,0);W=450;H=270;ground=238;
+ time=ms*.001;run=action?0:1;cut=action?(B?attackTime(time):time):1;
+ let rate=B&&!matched?14/8:308/248;pace=mod(time*rate,1);
+ let p=pose();if(B&&!action)p=retarget(p,pace*8/14);
+ lag=action? .36*sin(PI*clamp(cut/.5)):1;
+
+ let dx=action?36*sm((cut-.08)/.14):0;
+ let px=action?181+dx:235;
+ rect(grad(0,238,'#d6ded7','#f6edd9','#e7e0cd'),0,0,W,238);
+ oval('#d77f60',371,59,26);
+ cam=0;
+ ridge(2,155,72,.06,'#a5b7ad','#e8e4d6');
+ ridge(3,202,53,.16,'#829893','#dedac9');
+ rect('#334246',0,238,450,32);rect('#aeaa91',0,238,450,3);
+ for(let i=0;i<10;i++){let xx=i*52-mod(action?0:time*rate*208,52);rect('#778077',xx,241,1,7)}
+ oval('#283b3c50',px,237,51,3);
+ // 相同的轻风和固定机位，避免镜头与围巾干扰动作判断。
+ scarf=Array.from({length:24},(_,i)=>[p.neck[0]-9-i*(action?4.45:5.4),p.neck[1]+(action?2.12:.12)*i+sin(time*6-i*.44)*i*.32]);
+ c.save();c.translate(px,ground);
+ drawScarf();leg(p.back,false);leg(p.front,true);
+ if(p.carry<.54){arm(p.other,false);fist(p.other[2],0)}
+ robe(p);if(p.carry>=.54){arm(p.other,false);at(p.other[2],.03,()=>poly('#cb8858',[4,-4],[5,3],[-4,5],[-11,4],[-5,2],[-13,1],[-5,-2]))}
+ head(p);arm(p.arm,true);swoosh(p);weapon(p);if(rig)bones(p);c.restore();
+ el(B?'tb':'ta').textContent=action?(cut<.12?'蓄力':cut<.29?'挥剑':cut<.55?'收剑':'待机'):(B&&!matched?'571 ms':'805 ms')+' / 步态周期'
+}
+reset();
+let action=false,ms=0,duration=period(),last=0;
+const mark=(id,on)=>el(id).setAttribute('aria-pressed',String(on));
+function show(){
+ one(false,ms,action);one(true,ms,action);
+ el('seek').value=Math.round(ms);el('clock').textContent=Math.round(ms)+' ms'
+}
+function sync(){
+ mark('runBtn',!action);mark('cutBtn',action);mark('rig',rig);el('match').hidden=action;mark('match',matched);mark('slow',slow);
+ el('play').textContent=paused?'播放':'暂停';el('slow').textContent=slow?'¼ 速':'慢放';
+ el('hint').textContent=action?'两边同时起手，剑尖沿同一条椭圆弧运动。B 按 Vex 的第 3、5、7、10 帧分配时间。拖动时间轴，比较剑尖何时到达最前方。':matched?'两边每步用时相同。观察膝盖和脚尖的位置，可以单独比较跑姿。':'两边保留相同的反手握剑姿势。B 改用 Vex 的腿部关键帧和步频。打开骨架，观察后腿伸展和前膝高度。';
+ el('seek').max=duration;show()
+}
+el('match').onclick=()=>{matched=!matched;duration=period();ms=0;sync()};
+function select(v){action=v;duration=period();ms=0;paused=false;sync()}
+el('runBtn').onclick=()=>select(false);el('cutBtn').onclick=()=>select(true);
+el('play').onclick=()=>{paused=!paused;sync()};el('slow').onclick=()=>{slow=!slow;sync()};
+el('rig').onclick=()=>{rig=!rig;sync()};el('seek').oninput=e=>{ms=+e.target.value;paused=true;sync()};
+function advance(d){paused=true;ms=mod(ms+d*1000/60,duration);sync()}
+el('prevBtn').onclick=()=>advance(-1);el('nextBtn').onclick=()=>advance(1);
+function loop(now){let dt=last?clamp(now-last,0,75):0;last=now;
+ if(!paused){ms=(ms+dt*(slow?.25:1))%duration;show()}
+ requestAnimationFrame(loop)}
+sync();requestAnimationFrame(loop)
+</script></html>
